@@ -1,0 +1,2 @@
+# query/ 目录由 GORM Gen 工具自动生成
+# 运行 gen 后会产生 gen.go, user.gen.go, app.gen.go, chat_history.gen.go 等类型安全查询方法
