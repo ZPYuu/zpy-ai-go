@@ -3,6 +3,7 @@ package static
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"workspace-zpy-ai-go/biz/model/api/common"
 	"workspace-zpy-ai-go/config"
 	pkg "workspace-zpy-ai-go/pkg/errors"
@@ -57,7 +58,16 @@ func (s *StaticResourceHandler) ServeStaticResource(ctx context.Context, c *app.
 	}
 
 	// 构建文件路径：先查部署目录，找不到再查代码输出目录（预览场景）
-	filePath, err := file.FindStaticFile(deployKey, string(resourcePath))
+	// 对于 dist/ 下的文件，自动 fallback 到根目录同名文件（Vue 项目可能未构建 dist）
+	var filePath string
+	var err error
+	resourcePathStr := string(resourcePath)
+	if strings.HasPrefix(resourcePathStr, "/dist/") {
+		// 优先查 dist/ 路径，找不到则回退到根目录
+		filePath, err = file.FindStaticFileWithFallback(deployKey, resourcePathStr, strings.Replace(resourcePathStr, "/dist/", "/", 1))
+	} else {
+		filePath, err = file.FindStaticFile(deployKey, resourcePathStr)
+	}
 	if err != nil {
 		c.JSON(consts.StatusOK, common.NewErrorResponse[any](pkg.SystemError))
 		return

@@ -136,9 +136,7 @@ const handleViewWork = (appData: API.AppVO) => {
 
 <style scoped>
 .app-card {
-  flex: 0 0 350px;
-  max-width: 100%;
-  margin: 10px;
+  width: 100%;
   position: relative;
   border-radius: 8px;
 }

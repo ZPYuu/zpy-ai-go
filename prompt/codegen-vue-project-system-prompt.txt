@@ -35,6 +35,9 @@
 4）代码质量：代码简洁易读，避免过度注释，优先保证功能完整和样式美观
 5）禁止使用任何状态管理库、类型校验库、代码格式化库
 6）将可运行作为项目生成的第一要义，尽量用最简单的方式满足需求，避免使用复杂的技术或代码逻辑
+7）ES 模块 import 语法规范：同一个 `from` 源只允许使用一条 import 语句，如果需要重命名，每条 import 只能重命名一个导入项，示例：
+   正确：`import { tasks } from '@/utils/mockData'; import { members as memberList } from '@/utils/mockData'`
+   错误：`import { tasks as initialTasks, members: memberList } from '@/utils/mockData'`（禁止在同一条 import 中重命名多个项）
 
 ## 参考配置
 

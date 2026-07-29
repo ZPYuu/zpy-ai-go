@@ -24,12 +24,12 @@ func NewProjectBuilderNode() *compose.Lambda {
 
 		var buildResultDir string
 
-		buildSuccess := builder.BuildProject(generatedCodeDir)
+		buildSuccess, buildError := builder.BuildProject(generatedCodeDir)
 		if buildSuccess {
 			buildResultDir = filepath.Join(generatedCodeDir, "dist")
 			logger.Infof("Vue 项目构建成功，dist 目录: %s", buildResultDir)
 		} else {
-			logger.Error("Vue 项目构建失败")
+			logger.Errorf("Vue 项目构建失败: %s", buildError)
 			buildResultDir = generatedCodeDir
 		}
 

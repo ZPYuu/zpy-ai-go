@@ -102,8 +102,8 @@ func (s *AppService) DeployApp(ctx context.Context, appId int64, loginUser *vo.U
 	codeGenType := enum.CodeGenTypeEnum(app.CodeGenType)
 	deploySourcePath := sourceDirPath
 	if codeGenType == enum.VueCodeGen {
-		if !builder.BuildProject(sourceDirPath) {
-			return "", pkg.SystemError.WithMessage("Vue 项目构建失败，请检查代码和依赖")
+		if success, buildErr := builder.BuildProject(sourceDirPath); !success {
+			return "", pkg.SystemError.WithMessage("Vue 项目构建失败: " + buildErr)
 		}
 		distDirPath := filepath.Join(sourceDirPath, "dist")
 		if _, err := os.Stat(distDirPath); os.IsNotExist(err) {
@@ -291,8 +291,10 @@ func (s *AppService) executeProjectBuild(appId int64, codeGenType enum.CodeGenTy
 	codeOutputRoot, _ := myfile.GetCodeOutputRoot()
 	projectPath := filepath.Join(codeOutputRoot, fmt.Sprintf("vue_project_%d", appId))
 
-	if !builder.BuildProject(projectPath) {
-		logger.Errorf("异步构建 Vue 项目时发生异常")
+	if success, buildErr := builder.BuildProject(projectPath); !success {
+		logger.Warnf("异步构建 Vue 项目失败: %s", buildErr)
+	} else {
+		logger.Infof("异步构建 Vue 项目成功: %s", projectPath)
 	}
 }
 

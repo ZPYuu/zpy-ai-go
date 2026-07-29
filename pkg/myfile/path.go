@@ -150,3 +150,27 @@ func FindStaticFile(deployKey, resourcePath string) (string, error) {
 	}
 	return "", fmt.Errorf("文件不存在: %s/%s", deployKey, resourcePath)
 }
+
+// FindStaticFileWithFallback 在两个目录中查找静态文件，支持 fallback 路径
+// 如果主路径找不到，会依次尝试 fallback 路径
+func FindStaticFileWithFallback(deployKey, resourcePath string, fallbackPaths ...string) (string, error) {
+	codeDeployRoot, err := GetCodeDeployRoot()
+	if err != nil {
+		return "", err
+	}
+	codeOutputRoot, err := GetCodeOutputRoot()
+	if err != nil {
+		return "", err
+	}
+
+	tryPaths := append([]string{resourcePath}, fallbackPaths...)
+	for _, rp := range tryPaths {
+		for _, root := range []string{codeDeployRoot, codeOutputRoot} {
+			p := filepath.Join(root, deployKey, rp)
+			if _, err := os.Stat(p); err == nil {
+				return p, nil
+			}
+		}
+	}
+	return "", fmt.Errorf("文件不存在: %s/%s", deployKey, resourcePath)
+}
