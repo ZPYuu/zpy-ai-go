@@ -7,8 +7,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/bytedance/gopkg/util/logger"
-	"github.com/cloudwego/eino/schema"
 	ai "workspace-zpy-ai-go/biz/ai"
 	"workspace-zpy-ai-go/biz/ai/agent"
 	aimodel "workspace-zpy-ai-go/biz/ai/aimodel"
@@ -16,6 +14,9 @@ import (
 	"workspace-zpy-ai-go/biz/core/parser"
 	"workspace-zpy-ai-go/biz/core/saver"
 	"workspace-zpy-ai-go/biz/model/enum"
+
+	"github.com/bytedance/gopkg/util/logger"
+	"github.com/cloudwego/eino/schema"
 )
 
 type YiKouAiCodegenFacade struct {
@@ -259,7 +260,7 @@ func isValidJSON(s string) bool {
 
 func (y *YiKouAiCodegenFacade) processVueCodeStream(respStream *schema.StreamReader[*schema.Message]) (*schema.StreamReader[*schema.Message], error) {
 	// 创建通道流
-	reader, writer := schema.Pipe[*schema.Message](2)
+	reader, writer := schema.Pipe[*schema.Message](64)
 
 	// 异步写入通道流
 	go func() {
@@ -268,25 +269,21 @@ func (y *YiKouAiCodegenFacade) processVueCodeStream(respStream *schema.StreamRea
 		// 初始化工具响应缓存map
 		toolCallsBuffer := make(map[int]*toolCallBuffer)
 		idToIndex := make(map[string]int)
-		// 深度思考内容缓存
-		var reasoningBuilder strings.Builder
+		// 是否已发送思考中信号
+		thinkingStatusSent := false
 
-		// 发送缓存的深度思考内容
-		sendReasoningBuffer := func() {
-			if reasoningBuilder.Len() > 0 {
-				reasoningMsg := aimessage.NewReasoningMessage(reasoningBuilder.String())
-				msgBytes, err := json.Marshal(reasoningMsg)
-				if err != nil {
-					logger.Errorf("序列化深度思考消息失败: %v", err)
-					return
-				}
-				newMsg := &schema.Message{
-					Content: string(msgBytes),
-				}
-				writer.Send(newMsg, nil)
-				// 清空缓存
-				reasoningBuilder.Reset()
+		// 发送思考状态消息
+		sendThinkingStatus := func(status string) {
+			statusMsg := aimessage.NewThinkingStatusMessage(status)
+			msgBytes, err := json.Marshal(statusMsg)
+			if err != nil {
+				logger.Errorf("序列化思考状态消息失败: %v", err)
+				return
 			}
+			newMsg := &schema.Message{
+				Content: string(msgBytes),
+			}
+			writer.Send(newMsg, nil)
 		}
 
 		for {
@@ -294,8 +291,10 @@ func (y *YiKouAiCodegenFacade) processVueCodeStream(respStream *schema.StreamRea
 			msg, err := respStream.Recv()
 			if err != nil {
 				if err == io.EOF {
-					// 结束前发送缓存的深度思考内容
-					sendReasoningBuffer()
+					// 流结束时如果还在思考中，发送完成信号
+					if thinkingStatusSent {
+						sendThinkingStatus("completed")
+					}
 					break
 				}
 				writer.Send(nil, err)
@@ -306,11 +305,15 @@ func (y *YiKouAiCodegenFacade) processVueCodeStream(respStream *schema.StreamRea
 				continue
 			}
 
+			// 收到非推理内容时，如果正在思考中，标记思考完成
+			if thinkingStatusSent && (msg.Content != "" || len(msg.ToolCalls) > 0 || msg.Role == schema.Tool) {
+				sendThinkingStatus("completed")
+				thinkingStatusSent = false
+			}
+
 			var streamMsg interface{}
 
 			if len(msg.ToolCalls) > 0 {
-				// 收到工具请求，先发送缓存的深度思考内容
-				sendReasoningBuffer()
 				// 判断是工具请求类型信息
 				for _, tc := range msg.ToolCalls {
 					idx := 0
@@ -318,7 +321,7 @@ func (y *YiKouAiCodegenFacade) processVueCodeStream(respStream *schema.StreamRea
 						idx = *tc.Index
 					}
 
-					// 根据工具请求信息的索引判断缓存map是否已存储工具亲请求信息
+					// 根据工具请求信息的索引判断缓存map是否已存储工具请亲求信息
 					if _, exists := toolCallsBuffer[idx]; !exists {
 						toolCallsBuffer[idx] = &toolCallBuffer{}
 					}
@@ -339,8 +342,7 @@ func (y *YiKouAiCodegenFacade) processVueCodeStream(respStream *schema.StreamRea
 					}
 				}
 			} else if msg.Role == schema.Tool {
-				// 收到工具执行结果，先发送缓存的深度思考内容
-				sendReasoningBuffer()
+				// 收到工具执行结果
 				toolCallID := msg.ToolCallID
 				arguments := ""
 
@@ -353,13 +355,14 @@ func (y *YiKouAiCodegenFacade) processVueCodeStream(respStream *schema.StreamRea
 				}
 				streamMsg = aimessage.NewToolExecutedMessage(0, msg.ToolCallID, msg.ToolName, arguments, msg.Content)
 			} else if msg.Content != "" {
-				// 收到AI响应，先发送缓存的深度思考内容
-				sendReasoningBuffer()
 				// 判断是ai响应类型信息
 				streamMsg = aimessage.NewAIResponseMessage(msg.Content)
 			} else if msg.ReasoningContent != "" {
-				// 深度思考内容，缓存起来不立即发送
-				reasoningBuilder.WriteString(msg.ReasoningContent)
+				// 首次收到推理内容时发送思考中信号，不发送具体推理内容
+				if !thinkingStatusSent {
+					sendThinkingStatus("started")
+					thinkingStatusSent = true
+				}
 				continue
 			}
 

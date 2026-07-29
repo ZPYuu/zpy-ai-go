@@ -204,7 +204,7 @@ func (a *BaseAgent) GenerateStream(ctx context.Context, userMessage string, chat
 		iter = runner.Run(ctx, format, adk.WithCheckPointID(a.checkpoint.Id))
 	}
 
-	reader, writer := schema.Pipe[*schema.Message](2)
+	reader, writer := schema.Pipe[*schema.Message](64)
 
 	go func() {
 		defer writer.Close()

@@ -105,15 +105,29 @@
                       :completed="true"
                     />
                     <div v-else-if="seg.type === 'reasoning'" class="reasoning-block">
-                      <details>
+                      <!-- 思考中状态 -->
+                      <div v-if="!seg.completed" class="reasoning-thinking">
+                        <span class="thinking-spinner"></span>
+                        <span class="thinking-text">思考中</span>
+                      </div>
+                      <!-- 思考完成：有内容时可展开查看 -->
+                      <details v-else-if="seg.data" class="reasoning-completed">
                         <summary>
-                          <span class="summary-left">深度思考</span>
+                          <span class="summary-left">
+                            <span class="summary-dot"></span>
+                            思考完成
+                          </span>
                           <span class="summary-arrow">▼</span>
                         </summary>
                         <div class="reasoning-content">
                           <MarkdownRenderer :content="seg.data" />
                         </div>
                       </details>
+                      <!-- 思考完成：无内容时仅显示文字 -->
+                      <div v-else class="reasoning-done">
+                        <span class="summary-dot"></span>
+                        <span>思考完成</span>
+                      </div>
                     </div>
                   </template>
                 </template>
@@ -266,6 +280,7 @@ interface MessageSegment {
   displayName?: string
   arguments?: string
   id?: string
+  completed?: boolean  // reasoning 段是否已完成
 }
 
 interface ChatMessage {
@@ -456,12 +471,12 @@ const parseHistoryMessage = (rawMessage: string): MessageSegment[] => {
           segments.push({ type: 'text', data: jsonObj.data || '' })
         }
       } else if (msgType === 'reasoning') {
-        // 连续的 reasoning 需要合并
+        // 连续的 reasoning 需要合并，历史记录中的 reasoning 均为已完成状态
         const lastSeg = segments[segments.length - 1]
         if (lastSeg && lastSeg.type === 'reasoning') {
           lastSeg.data += jsonObj.data || ''
         } else {
-          segments.push({ type: 'reasoning', data: jsonObj.data || '' })
+          segments.push({ type: 'reasoning', data: jsonObj.data || '', completed: true })
         }
       } else if (msgType === 'tool_request') {
         const displayName = toolNameMap[jsonObj.name] || jsonObj.name
@@ -699,6 +714,19 @@ const sendSSEMessage = async (content: string, aiMsgIndex: number) => {
     // 记录当前正在执行的工具请求，用于匹配对应的执行结果
     const pendingToolRequests: Record<string, { name: string; displayName: string; arguments: string }> = {}
 
+    // 将最后一个未完成的 reasoning 段标记为已完成
+    const completeLastReasoning = () => {
+      const segs = messages.value[aiMsgIndex]?.segments
+      if (!segs) return
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const seg = segs[i]
+        if (seg && seg.type === 'reasoning' && !seg.completed) {
+          segs[i] = { ...seg, completed: true }
+          break
+        }
+      }
+    }
+
     eventSource.onmessage = (event) => {
       let processedData = ''
       try {
@@ -726,6 +754,8 @@ const sendSSEMessage = async (content: string, aiMsgIndex: number) => {
           const msgType = streamMsg.type
 
           if (msgType === 'ai_response') {
+            // 推理完成，标记 thinking 段为已完成
+            completeLastReasoning()
             // AI文本响应，追加到最后一个text段或新建
             const lastSeg = aiMsg.segments[aiMsg.segments.length - 1]
             if (lastSeg && lastSeg.type === 'text') {
@@ -734,6 +764,8 @@ const sendSSEMessage = async (content: string, aiMsgIndex: number) => {
               aiMsg.segments.push({ type: 'text', data: streamMsg.data })
             }
           } else if (msgType === 'tool_request') {
+            // 推理完成，标记 thinking 段为已完成
+            completeLastReasoning()
             // 工具请求，添加工具调用段
             const displayName = toolNameMap[streamMsg.name] || streamMsg.name
             const seg: MessageSegment = {
@@ -754,6 +786,8 @@ const sendSSEMessage = async (content: string, aiMsgIndex: number) => {
               }
             }
           } else if (msgType === 'tool_executed') {
+            // 推理完成，标记 thinking 段为已完成
+            completeLastReasoning()
             // 工具执行完成，更新对应的工具请求段
             const toolId = streamMsg.id
             const displayName = toolNameMap[streamMsg.name] || streamMsg.name
@@ -788,13 +822,20 @@ const sendSSEMessage = async (content: string, aiMsgIndex: number) => {
                 arguments: streamMsg.arguments,
               })
             }
+          } else if (msgType === 'thinking_status') {
+            // 思考状态指示：started → 显示旋转器，completed → 显示思考完成
+            if (streamMsg.status === 'started') {
+              aiMsg.segments.push({ type: 'reasoning', data: '', completed: false })
+            } else if (streamMsg.status === 'completed') {
+              completeLastReasoning()
+            }
           } else if (msgType === 'reasoning') {
-            // 深度思考内容
+            // 深度思考内容（兼容历史数据）
             const lastSeg = aiMsg.segments[aiMsg.segments.length - 1]
-            if (lastSeg && lastSeg.type === 'reasoning') {
+            if (lastSeg && lastSeg.type === 'reasoning' && !lastSeg.completed) {
               lastSeg.data += streamMsg.data
             } else {
-              aiMsg.segments.push({ type: 'reasoning', data: streamMsg.data })
+              aiMsg.segments.push({ type: 'reasoning', data: streamMsg.data, completed: false })
             }
           } else {
             // 未知类型，当作纯文本处理
@@ -845,16 +886,20 @@ const sendSSEMessage = async (content: string, aiMsgIndex: number) => {
 
     // 监听特定事件类型
     eventSource.addEventListener('done', (event) => {
-      // 流结束，将所有未完成的工具请求标记为已完成
+      // 流结束，将所有未完成的工具请求标记为已完成，推理段标记为完成
       if (messages.value[aiMsgIndex]) {
         // 使用索引遍历并替换整个对象，确保Vue响应式更新
         for (let i = 0; i < messages.value[aiMsgIndex].segments.length; i++) {
           const seg = messages.value[aiMsgIndex].segments[i]
+          if (!seg) continue
           if (seg.type === 'tool_request') {
             messages.value[aiMsgIndex].segments[i] = {
               ...seg,
               type: 'tool_executed',
             }
+          } else if (seg.type === 'reasoning' && !seg.completed) {
+            const completedSeg = { ...seg, completed: true } as MessageSegment
+            messages.value[aiMsgIndex].segments[i] = completedSeg
           }
         }
       }
@@ -1218,6 +1263,46 @@ const deleteApp = () => {
   margin: 8px 0;
 }
 
+/* 思考中状态 */
+.reasoning-thinking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: linear-gradient(135deg, #f0f4ff 0%, #f8f0ff 100%);
+  border-radius: 8px;
+  border: 1px solid #e0d8f0;
+  transition: all 0.3s ease;
+}
+
+.thinking-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #e0d8f0;
+  border-top-color: #7c5cfc;
+  border-radius: 50%;
+  animation: thinking-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes thinking-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.thinking-text {
+  font-size: 13px;
+  color: #7c5cfc;
+  font-weight: 500;
+  animation: thinking-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes thinking-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
 .reasoning-block details {
   background: #f8f9fa;
   border-radius: 8px;
@@ -1253,6 +1338,28 @@ const deleteApp = () => {
   display: flex;
   align-items: center;
   gap: 6px;
+  color: #52c41a;
+}
+
+.reasoning-block .summary-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #52c41a;
+  flex-shrink: 0;
+}
+
+/* 思考完成：无内容时仅显示文字 */
+.reasoning-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #e8e8e8;
+  font-size: 13px;
+  color: #52c41a;
 }
 
 .reasoning-block .summary-arrow {

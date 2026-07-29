@@ -3,17 +3,19 @@ package aimessage
 type StreamMessageType string
 
 const (
-	AIResponse   StreamMessageType = "ai_response"
-	ToolRequest  StreamMessageType = "tool_request"
-	ToolExecuted StreamMessageType = "tool_executed"
-	Reasoning    StreamMessageType = "reasoning"
+	AIResponse     StreamMessageType = "ai_response"
+	ToolRequest    StreamMessageType = "tool_request"
+	ToolExecuted   StreamMessageType = "tool_executed"
+	Reasoning      StreamMessageType = "reasoning"
+	ThinkingStatus StreamMessageType = "thinking_status"
 )
 
 var StreamMessageTypeEnum = map[StreamMessageType]string{
-	AIResponse:   "AI响应",
-	ToolRequest:  "工具请求",
-	ToolExecuted: "工具执行结果",
-	Reasoning:    "深度思考结果",
+	AIResponse:     "AI响应",
+	ToolRequest:    "工具请求",
+	ToolExecuted:   "工具执行结果",
+	Reasoning:      "深度思考结果",
+	ThinkingStatus: "思考状态",
 }
 
 type StreamMessage struct {
@@ -45,6 +47,11 @@ type ToolExecutedMessage struct {
 type ReasoningMessage struct {
 	StreamMessage
 	Data string `json:"data"`
+}
+
+type ThinkingStatusMessage struct {
+	StreamMessage
+	Status string `json:"status"` // "started" | "completed"
 }
 
 func NewAIResponseMessage(data string) *AIResponseMessage {
@@ -79,5 +86,12 @@ func NewReasoningMessage(data string) *ReasoningMessage {
 	return &ReasoningMessage{
 		StreamMessage: StreamMessage{Type: Reasoning},
 		Data:          data,
+	}
+}
+
+func NewThinkingStatusMessage(status string) *ThinkingStatusMessage {
+	return &ThinkingStatusMessage{
+		StreamMessage: StreamMessage{Type: ThinkingStatus},
+		Status:        status,
 	}
 }

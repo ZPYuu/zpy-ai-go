@@ -189,7 +189,7 @@ func (m *innerModel) Stream(ctx context.Context, msgs []*schema.Message, opts ..
 }
 
 func (m *innerModel) wrapOutputStream(inner *schema.StreamReader[*schema.Message]) *schema.StreamReader[*schema.Message] {
-	reader, writer := schema.Pipe[*schema.Message](2)
+	reader, writer := schema.Pipe[*schema.Message](64)
 
 	go func() {
 		defer writer.Close()

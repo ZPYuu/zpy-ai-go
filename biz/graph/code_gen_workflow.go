@@ -206,7 +206,7 @@ func ExecuteWorkflowStream(ctx context.Context, originalPrompt string) (*schema.
 		return nil, nil, err
 	}
 
-	reader, writer := schema.Pipe[string](2)
+	reader, writer := schema.Pipe[string](32)
 
 	initialContext := &state.WorkFlowContext{
 		OriginalPrompt: originalPrompt,

@@ -222,15 +222,15 @@ func (s *AppService) ChatToGenCode(ctx context.Context, appId int64, message str
 }
 
 func (s *AppService) processStreamMessage(ctx context.Context, appId int64, codeGenType enum.CodeGenTypeEnum, userId int64, stream *schema.StreamReader[*schema.Message]) *schema.StreamReader[string] {
-	reader, writer := schema.Pipe[string](2)
+	reader, writer := schema.Pipe[string](64)
 
 	handler := s.streamHandlerExecutor.CreateHandler(appId, userId, codeGenType)
 
 	go func() {
 		defer writer.Close()
 
-		msgChan := make(chan *schema.Message)
-		errChan := make(chan error)
+		msgChan := make(chan *schema.Message, 64)
+		errChan := make(chan error, 1)
 
 		go func() {
 			for {
