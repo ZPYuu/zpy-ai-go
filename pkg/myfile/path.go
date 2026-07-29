@@ -125,3 +125,28 @@ func CopyFile(src string, dst string) error {
 func DeleteDir(dir string) error {
 	return os.RemoveAll(dir)
 }
+
+// FindStaticFile 在两个目录中查找静态文件：先查部署目录，再查代码输出目录（预览场景）
+func FindStaticFile(deployKey, resourcePath string) (string, error) {
+	codeDeployRoot, err := GetCodeDeployRoot()
+	if err != nil {
+		return "", err
+	}
+	codeOutputRoot, err := GetCodeOutputRoot()
+	if err != nil {
+		return "", err
+	}
+
+	// 优先查部署目录
+	paths := []string{
+		filepath.Join(codeDeployRoot, deployKey, resourcePath),
+		filepath.Join(codeOutputRoot, deployKey, resourcePath),
+	}
+
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+	}
+	return "", fmt.Errorf("文件不存在: %s/%s", deployKey, resourcePath)
+}

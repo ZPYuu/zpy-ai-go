@@ -2,7 +2,6 @@ package static
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"workspace-zpy-ai-go/biz/model/api/common"
 	"workspace-zpy-ai-go/config"
@@ -57,16 +56,8 @@ func (s *StaticResourceHandler) ServeStaticResource(ctx context.Context, c *app.
 		resourcePath = []byte("/index.html")
 	}
 
-	// 构建文件路径
-	projectRootDir, err := file.GetCodeOutputRoot()
-	if err != nil {
-		c.JSON(consts.StatusOK, common.NewErrorResponse[any](pkg.SystemError))
-		return
-	}
-	filePath := filepath.Join(projectRootDir, deployKey, string(resourcePath))
-
-	// 检查文件是否存在
-	_, err = os.Open(filePath)
+	// 构建文件路径：先查部署目录，找不到再查代码输出目录（预览场景）
+	filePath, err := file.FindStaticFile(deployKey, string(resourcePath))
 	if err != nil {
 		c.JSON(consts.StatusOK, common.NewErrorResponse[any](pkg.SystemError))
 		return

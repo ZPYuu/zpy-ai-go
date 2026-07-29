@@ -57,7 +57,7 @@ func NewUserService(db *gorm.DB, redisClient *redis.Client) *UserService {
 
 func (s *UserService) GetEncryptPassword(ctx context.Context, password string) string {
 	h := md5.New()
-	h.Write([]byte("feiwu" + password)) // 加盐
+	h.Write([]byte("zhaopengyu" + password)) // 加盐
 	return hex.EncodeToString(h.Sum(nil))
 }
 

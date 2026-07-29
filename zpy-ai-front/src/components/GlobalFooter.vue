@@ -1,7 +1,7 @@
 <template>
   <div class="global-footer">
     <div class="copyright">
-      ai零代码网站生成应用平台 by 绯雾sama
+      AI 零代码网站生成应用平台
     </div>
   </div>
 </template>
