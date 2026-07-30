@@ -225,6 +225,11 @@ const fetchMyAppData = async () => {
   if (res.data.code === 0 && res.data.data) {
     myAppData.value = res.data.data.records ?? []
     myTotal.value = res.data.data.totalRow ?? 0
+    // 当前页无数据且总数 > 0 时，说明页码越界，回退到第 1 页
+    if (myAppData.value.length === 0 && myTotal.value > 0) {
+      mySearchParams.pageNum = 1
+      return fetchMyAppData()
+    }
   } else {
     message.error('获取我的应用失败，' + res.data.message)
   }
