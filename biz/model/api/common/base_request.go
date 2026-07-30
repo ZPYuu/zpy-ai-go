@@ -1,7 +1,7 @@
 package common
 
 type DeleteRequest struct {
-	Id int `json:"id"`
+	Id int `json:"id,string"`
 }
 
 type PageRequest struct {
